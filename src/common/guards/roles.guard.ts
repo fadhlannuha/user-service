@@ -1,15 +1,36 @@
-import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
-import { Observable } from 'rxjs';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from '../decorators/roles.decorator.js';
+
 @Injectable()
 export class RolesGuard implements CanActivate {
-  canActivate(
-    context: ExecutionContext,
-  ): boolean | Promise<boolean> | Observable<boolean> {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const requiredRoles = this.reflector.getAllAndOverride<string[]>(
+      ROLES_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+
+    if (!requiredRoles || requiredRoles.length === 0) {
+      return true;
+    }
+
     const request = context.switchToHttp().getRequest();
-    // Simulasi: cek header 'x-user-role'
-    const userRole = request.headers['x-user-role'];
-    // Dalam implementasi nyata, ini akan memeriksa JWT token
-    // Untuk demo, kita izinkan semua request
+    const rawRole = request.headers['x-user-role'];
+    const userRole = Array.isArray(rawRole) ? rawRole[0] : rawRole;
+
+    if (!userRole || !requiredRoles.includes(userRole.toLowerCase())) {
+      throw new ForbiddenException(
+        `Akses ditolak: membutuhkan role [${requiredRoles.join(', ')}] pada header x-user-role`,
+      );
+    }
+
     return true;
   }
 }
